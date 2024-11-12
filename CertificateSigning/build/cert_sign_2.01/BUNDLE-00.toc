@@ -1,3 +1,0 @@
-([('cert_sign_2.01',
-   '/Users/paulxu/Local_Data/git_work/x509_cert_tool_set/CertificateSigning/dist/cert_sign_2.01',
-   'EXECUTABLE')],)
