@@ -11,18 +11,21 @@ import datetime
 import platform
 import subprocess
 
+# 获取默认前景色
 def get_default_fg_color():
     temp_label = tk.Label()
     default_fg = temp_label.cget("fg")
     temp_label.destroy()
     return default_fg
 
+# 获取默认背景色
 def get_default_bg_color():
     temp_label = tk.Label()
     default_bg = temp_label.cget("bg")
     temp_label.destroy()
     return default_bg
 
+# 计算前景色和背景色的中间色
 def calculate_middle_color(fg, bg):
     # Convert hex to RGB tuple
     fg_rgb = root.winfo_rgb(fg)
@@ -33,6 +36,7 @@ def calculate_middle_color(fg, bg):
     middle_hex = "#{:04x}{:04x}{:04x}".format(*middle_rgb)
     return middle_hex
 
+# 浏览目录并设置输出路径
 def browse_directory():
     directory = filedialog.askdirectory()
     output_path_entry.config(state=tk.NORMAL)
@@ -40,7 +44,9 @@ def browse_directory():
     output_path_entry.insert(0, directory)
     output_path_entry.config(state=tk.DISABLED)
 
+# 生成证书
 def generate_certificate():
+    # 获取用户输入的字段值
     common_name = common_name_entry.get()
     organization = organization_entry.get()
     organizational_unit = organizational_unit_entry.get()
@@ -53,6 +59,7 @@ def generate_certificate():
     output_filename = output_filename_entry.get()
     pkcs12_password = pkcs12_password_entry.get()
 
+    # 验证必填字段是否为空
     if (not common_name or common_name == common_name_placeholder or
         not organization or organization == organization_placeholder or
         not organizational_unit or organizational_unit == organizational_unit_placeholder or
@@ -65,12 +72,14 @@ def generate_certificate():
         messagebox.showerror("Error", "All fields are required.")
         return
 
+    # 生成私钥
     private_key = rsa.generate_private_key(
         public_exponent=65537,
         key_size=2048,
         backend=default_backend()
     )
 
+    # 定义证书的主题和颁发者信息
     subject = issuer = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, common_name),
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, organization),
@@ -81,8 +90,10 @@ def generate_certificate():
         x509.NameAttribute(NameOID.EMAIL_ADDRESS, email)
     ])
 
+    # 构建证书签名请求（CSR）
     csr_builder = x509.CertificateSigningRequestBuilder().subject_name(subject)
 
+    # 如果提供了SAN字段，则添加扩展
     if san and san != san_placeholder:
         san_list = []
         for entry in san.split(","):
@@ -100,8 +111,13 @@ def generate_certificate():
             critical=False
         )
 
+    # 签署CSR
     csr = csr_builder.sign(private_key, hashes.SHA256(), default_backend())
 
+    # 获取当前时间
+    current_time = datetime.datetime.utcnow()
+
+    # 构建证书
     cert_builder = x509.CertificateBuilder().subject_name(
         subject
     ).issuer_name(
@@ -111,25 +127,29 @@ def generate_certificate():
     ).serial_number(
         x509.random_serial_number()
     ).not_valid_before(
-        datetime.datetime.utcnow()
+        current_time
     ).not_valid_after(
-        datetime.datetime.utcnow() + datetime.timedelta(days=365)
+        current_time + datetime.timedelta(days=365)
     )
 
+    # 如果提供了SAN字段，则添加扩展
     if san and san != san_placeholder:
         cert_builder = cert_builder.add_extension(
             x509.SubjectAlternativeName(san_list),
             critical=False
         )
 
+    # 签署证书
     certificate = cert_builder.sign(private_key, hashes.SHA256(), default_backend())
 
+    # 定义输出文件路径
     private_key_path = f"{output_path}/{output_filename}.key"
     certificate_path = f"{output_path}/{output_filename}.pem"
     csr_path = f"{output_path}/{output_filename}_CSR.pem"
     pkcs12_path = f"{output_path}/{output_filename}.p12"
     html_path = f"{output_path}/{output_filename}.html"
 
+    # 将私钥、证书和CSR写入文件
     private_key_data = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
@@ -149,6 +169,7 @@ def generate_certificate():
     with open(csr_path, "wb") as f:
         f.write(csr_data)
 
+    # 生成PKCS12文件
     pkcs12_data = pkcs12.serialize_key_and_certificates(
         name=output_filename.encode(),
         key=private_key,
@@ -160,6 +181,7 @@ def generate_certificate():
     with open(pkcs12_path, "wb") as f:
         f.write(pkcs12_data)
 
+    # 生成HTML文件以展示证书信息
     private_key_data_str = private_key_data.decode("utf-8")
     certificate_data_str = certificate_data.decode("utf-8")
     csr_data_str = csr_data.decode("utf-8")
@@ -186,6 +208,7 @@ def generate_certificate():
     with open(html_path, "w") as f:
         f.write(html_content)
 
+    # 显示成功消息并打开输出目录
     messagebox.showinfo("Success", "Certificate generated successfully!")
 
     if platform.system() == "Windows":
@@ -195,33 +218,40 @@ def generate_certificate():
     else:
         subprocess.call(["xdg-open", output_path])
 
+# 输入框获得焦点时清除占位符
 def on_focus_in(entry, placeholder):
     if entry.get() == placeholder:
         entry.delete(0, tk.END)
         entry.config(fg=default_fg_color)
 
+# 输入框失去焦点时恢复占位符
 def on_focus_out(entry, placeholder):
     if entry.get() == '':
         entry.insert(0, placeholder)
         entry.config(fg=middle_color)
 
+# 文本框获得焦点时清除占位符
 def on_text_focus_in(text, placeholder):
     if text.get("1.0", tk.END).strip() == placeholder:
         text.delete("1.0", tk.END)
         text.config(fg=default_fg_color)
 
+# 文本框失去焦点时恢复占位符
 def on_text_focus_out(text, placeholder):
     if text.get("1.0", tk.END).strip() == '':
         text.insert("1.0", placeholder)
         text.config(fg=middle_color)
 
+# 创建主窗口
 root = tk.Tk()
 root.title("Certificate Generator")
 
+# 获取默认颜色
 default_fg_color = get_default_fg_color()
 default_bg_color = get_default_bg_color()
 middle_color = calculate_middle_color(default_fg_color, default_bg_color)
 
+# 定义占位符文本
 common_name_placeholder = "e.g., example.com"
 organization_placeholder = "e.g., Example Corp"
 organizational_unit_placeholder = "e.g., IT Department"
@@ -232,6 +262,7 @@ email_placeholder = "e.g., user@example.com"
 san_placeholder = "e.g., email:example@example.com,dns:www.example.com"
 output_filename_placeholder = "e.g., my_certificate"
 
+# 创建UI组件
 tk.Label(root, text="Common Name (e.g., example.com):", anchor='w').grid(row=0, column=0, sticky='w')
 common_name_entry = tk.Entry(root, width=50, fg=middle_color)
 common_name_entry.insert(0, common_name_placeholder)
