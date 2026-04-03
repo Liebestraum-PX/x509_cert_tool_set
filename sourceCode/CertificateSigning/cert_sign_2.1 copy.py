@@ -527,7 +527,23 @@ def update_custom_button_state(*args):
     else:
         custom_button.config(state="disabled")
 
-selected_cert_type.trace("w", update_custom_button_state)
+# Compatibility wrapper for variable tracing across tkinter versions
+def trace_variable(var, mode, callback):
+    mode_map = {'w': 'write', 'r': 'read', 'u': 'unset'}
+    mapped = mode_map.get(mode, mode)
+    if hasattr(var, 'trace_add'):
+        var.trace_add(mapped, lambda *args: callback())
+    else:
+        try:
+            var.trace(mode, callback)
+        except Exception:
+            # Best-effort fallback: try legacy signature with mapped mode
+            try:
+                var.trace(mapped, lambda *args: callback())
+            except Exception:
+                pass
+
+trace_variable(selected_cert_type, "w", update_custom_button_state)
 
 # Create the sign button
 sign_button = tk.Button(window, text="Sign Certificate", command=sign_cert)
